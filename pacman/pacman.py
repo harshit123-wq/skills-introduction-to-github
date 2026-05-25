@@ -48,6 +48,23 @@ PELLET_COLOUR = (255, 183, 174)
 POWER_COLOUR = (255, 183, 174)
 FRIGHTENED_COLOUR = (33, 33, 222)
 GATE_COLOUR = (255, 184, 255)
+GREEN = (0, 255, 0)
+
+MAX_LEVEL = 10
+
+# Per-level difficulty settings: (pacman_speed, ghost_speed, frightened_frames, scatter_frames, chase_frames)
+LEVEL_CONFIG = {
+    1:  (1, 1, 420, 420, 1200),
+    2:  (1, 1, 360, 360, 1200),
+    3:  (1, 1, 300, 300, 1260),
+    4:  (2, 1, 240, 240, 1320),
+    5:  (2, 2, 180, 180, 1380),
+    6:  (2, 2, 180, 150, 1440),
+    7:  (2, 2, 120, 120, 1500),
+    8:  (2, 2, 120, 120, 1560),
+    9:  (2, 2,  60,  60, 1620),
+    10: (2, 2,  60,  60, 1800),
+}
 
 # Maze layout
 # 0 = empty, 1 = wall, 2 = pellet, 3 = power pellet, 4 = ghost gate
@@ -198,7 +215,7 @@ class Pacman:
         self.x, self.y = tile_centre(self.START_COL, self.START_ROW)
         self.direction = Direction.NONE
         self.next_direction = Direction.NONE
-        self.speed = 2
+        self.speed = 1
         self.mouth_angle = 0.0
         self.mouth_opening = True
         self.lives = 3
@@ -317,7 +334,8 @@ class Ghost:
         self.x, self.y = tile_centre(sc, sr)
         self.start_x, self.start_y = self.x, self.y
         self.direction = Direction.UP if name == "blinky" else Direction.DOWN
-        self.speed = 2
+        self.speed = 1
+        self.base_speed = 1
         self.state = GhostState.SCATTER
         self.frightened_timer = 0
         self.colour = self.COLOURS[name]
@@ -422,7 +440,7 @@ class Ghost:
         if self.state == GhostState.FRIGHTENED:
             speed = max(1, self.speed - 1)
         elif self.state == GhostState.EATEN:
-            speed = self.speed + 1
+            speed = max(self.speed, 2)
 
         # At tile centre, choose direction
         if abs(self.x - cx) <= speed and abs(self.y - cy) <= speed:
@@ -464,10 +482,10 @@ class Ghost:
         if not blocked:
             self.x, self.y = nx, ny
 
-    def make_frightened(self):
+    def make_frightened(self, duration=420):
         if self.state != GhostState.EATEN:
             self.state = GhostState.FRIGHTENED
-            self.frightened_timer = 360  # 6 seconds at 60fps
+            self.frightened_timer = duration
             self.direction = OPPOSITE[self.direction]
 
     def draw(self, surface):
@@ -532,6 +550,20 @@ class Game:
         self.game_over = False
         self.won = False
         self.ghost_eat_score = 200
+        self.level_transition = False
+        self.transition_timer = 0
+        self._apply_level_config()
+
+    def _apply_level_config(self):
+        lvl = min(self.level, MAX_LEVEL)
+        pac_spd, ghost_spd, fright, scatter, chase = LEVEL_CONFIG[lvl]
+        self.pacman.speed = pac_spd
+        self.frightened_duration = fright
+        for g in self.ghosts:
+            g.speed = ghost_spd
+            g.base_speed = ghost_spd
+            g.scatter_length = scatter
+            g.chase_length = chase
 
     def _reset_level(self):
         self.maze.reset()
@@ -540,6 +572,7 @@ class Game:
             g.reset_position()
         self.pellets_eaten = 0
         self.ghost_eat_score = 200
+        self._apply_level_config()
 
     def _handle_input(self):
         for event in pygame.event.get():
@@ -566,6 +599,14 @@ class Game:
         if self.game_over or self.won:
             return
 
+        if self.level_transition:
+            self.transition_timer -= 1
+            if self.transition_timer <= 0:
+                self.level += 1
+                self.level_transition = False
+                self._reset_level()
+            return
+
         self.pacman.update(self.maze)
 
         # Eat pellets
@@ -579,11 +620,15 @@ class Game:
             self.pellets_eaten += 1
             self.ghost_eat_score = 200
             for g in self.ghosts:
-                g.make_frightened()
+                g.make_frightened(self.frightened_duration)
 
-        # Check win
+        # Check level complete
         if self.pellets_eaten >= self.maze.total_pellets:
-            self.won = True
+            if self.level >= MAX_LEVEL:
+                self.won = True
+            else:
+                self.level_transition = True
+                self.transition_timer = 180  # 3 seconds
             return
 
         # Update ghosts
@@ -643,6 +688,17 @@ class Game:
             sub = self.font.render(f"Score: {self.pacman.score}  |  Press ENTER to restart", True, WHITE)
             self.screen.blit(sub, (WIDTH // 2 - sub.get_width() // 2,
                                    HEIGHT // 2 + 20))
+
+        if self.level_transition:
+            overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            overlay.fill((0, 0, 0, 180))
+            self.screen.blit(overlay, (0, 0))
+            text = self.big_font.render(f"LEVEL {self.level} COMPLETE!", True, GREEN)
+            self.screen.blit(text, (WIDTH // 2 - text.get_width() // 2,
+                                    HEIGHT // 2 - text.get_height() // 2 - 30))
+            next_text = self.font.render(f"Get ready for Level {self.level + 1}...", True, WHITE)
+            self.screen.blit(next_text, (WIDTH // 2 - next_text.get_width() // 2,
+                                         HEIGHT // 2 + 10))
 
         if self.won:
             overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)

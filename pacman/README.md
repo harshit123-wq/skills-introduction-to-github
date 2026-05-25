@@ -14,7 +14,9 @@ A classic Pacman game built with Python and Pygame.
   - **Clyde (Orange)**: Chases when far, scatters when close
 - Ghost modes: Scatter, Chase, Frightened, and Eaten
 - Mouth animation for Pacman
-- Score tracking, lives system, and level progression
+- Score tracking, lives system, and 10 levels of increasing difficulty
+- Each level ramps up ghost speed, reduces frightened duration, and adjusts scatter/chase timing
+- "Level Complete" transition screen between levels
 - Tunnel wrapping on both sides of the maze
 - Power pellets turn ghosts blue (frightened mode) — eat them for bonus points!
 
